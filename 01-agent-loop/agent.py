@@ -4,7 +4,7 @@ from dotenv import load_dotenv
 from google import genai
 from google.genai import types
 
-from tools import execute_tool, gemini_schemas
+from tools import gemini_schemas, run_tool_safely
 
 load_dotenv()
 
@@ -24,6 +24,9 @@ CONFIG = types.GenerateContentConfig(
     automatic_function_calling=types.AutomaticFunctionCallingConfig(disable=True),
 )
 
+# It's used when the step limit is reached
+FINAL_CONFIG = types.GenerateContentConfig(system_instruction=SYSTEM)
+
 
 def run_agent(user_input: str) -> str:
     contents: list[types.Content] = [
@@ -35,30 +38,39 @@ def run_agent(user_input: str) -> str:
             model=MODEL, contents=contents, config=CONFIG
         )
 
-        # No tool requested: the model is done.
         if not res.function_calls:
             return res.text or ""
 
-        # Keep the model's full turn (the function calls) in the history.
         contents.append(res.candidates[0].content)
 
         parts: list[types.Part] = []
         for call in res.function_calls:
             args = dict(call.args or {})
-            print(f"  [step {step}] tool: {call.name}({args})")
-            try:
-                raw = execute_tool(call.name, args)  # validates, then runs
-                payload = raw if isinstance(raw, dict) else {"result": raw}
-            except Exception as exc:
-                # Send the error back so the model can fix its mistake.
-                payload = {"error": str(exc)}
+            outcome = run_tool_safely(call.name, args)
+            status = "ok" if outcome["ok"] else outcome["error_type"]
+            print(f"  [step {step}] {call.name}({args}) -> {status}")
             parts.append(
-                types.Part.from_function_response(name=call.name, response=payload)
+                types.Part.from_function_response(name=call.name, response=outcome)
             )
 
         contents.append(types.Content(role="user", parts=parts))
 
-    return "Stopped: reached max steps."
+    # Step limit reached: ask for a final answer WITHOUT tools, instead of just giving up.
+    contents.append(
+        types.Content(
+            role="user",
+            parts=[
+                types.Part.from_text(
+                    text="You have used all allowed tool steps. Using only what you already know, "
+                    "tell the user what you finished and what you could not."
+                )
+            ],
+        )
+    )
+    final = client.models.generate_content(
+        model=MODEL, contents=contents, config=FINAL_CONFIG
+    )
+    return final.text or "Stopped: reached max steps."
 
 
 if __name__ == "__main__":

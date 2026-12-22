@@ -1,11 +1,16 @@
 import sqlite3
+import logging
+import time
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable, Literal
 from contextlib import closing
+from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import TimeoutError as FuturesTimeout
+from pydantic import BaseModel, Field, ValidationError
 
-from pydantic import BaseModel, Field
-
+logger = logging.getLogger(__name__)
+_POOL = ThreadPoolExecutor(max_workers=4)
 DB_PATH = Path(__file__).parent / "tickets.db"
 
 # ---- argument models: describe what inputs a tool accepts: the field names, types, and rules (like min/max length or allowed values). ----
@@ -29,6 +34,10 @@ class CreateTicketArgs(BaseModel):
     description: str = Field(
         default="", max_length=2000, description="Optional details"
     )
+
+
+class SlowArgs(BaseModel):
+    seconds: float = Field(default=1, description="Seconds to sleep")
 
 
 # ---- implementations (receive already-validated models) ----
@@ -78,6 +87,11 @@ def create_ticket(args: CreateTicketArgs) -> dict[str, Any]:
         return {"ticket_id": cur.lastrowid, "status": "created"}
 
 
+def slow_tool(args: SlowArgs) -> str:
+    time.sleep(args.seconds)
+    return "done"
+
+
 # ---- registry ----
 
 
@@ -87,6 +101,7 @@ class Tool:
     description: str
     args_model: type[BaseModel]
     fn: Callable[[Any], Any]
+    timeout_s: float = 5.0
 
 
 REGISTRY: dict[str, Tool] = {
@@ -110,8 +125,61 @@ REGISTRY: dict[str, Tool] = {
             CreateTicketArgs,
             create_ticket,
         ),
+        Tool(
+            "slow_tool",
+            "Sleeps for a number of seconds. For testing only.",
+            SlowArgs,
+            slow_tool,
+            timeout_s=1.0,
+        ),
     ]
 }
+
+
+def _format_validation_error(exc: ValidationError) -> str:
+    parts = []
+    for e in exc.errors():
+        field = ".".join(str(p) for p in e["loc"]) or "input"
+        parts.append(f"{field}: {e['msg']}")
+    return "; ".join(parts)
+
+
+def run_tool_safely(name: str, arguments: dict[str, Any]) -> dict[str, Any]:
+    """Never raises. Always returns a dict the model can read."""
+    tool = REGISTRY.get(name)
+    if tool is None:
+        return {
+            "ok": False,
+            "error_type": "unknown_tool",
+            "error": f"Unknown tool '{name}'. Available tools: {list(REGISTRY)}",
+        }
+
+    try:
+        args = tool.args_model.model_validate(arguments)
+    except ValidationError as exc:
+        return {
+            "ok": False,
+            "error_type": "invalid_arguments",
+            "error": _format_validation_error(exc),
+        }
+
+    future = _POOL.submit(tool.fn, args)
+    try:
+        result = future.result(timeout=tool.timeout_s)
+    except FuturesTimeout:
+        return {
+            "ok": False,
+            "error_type": "timeout",
+            "error": f"Tool '{name}' took longer than {tool.timeout_s}s.",
+        }
+    except Exception as exc:
+        logger.exception("Tool %s failed", name)  # full details go to YOUR logs
+        return {
+            "ok": False,
+            "error_type": "tool_failed",
+            "error": f"Tool '{name}' failed ({type(exc).__name__}).",  # short message for the model
+        }
+    return {"ok": True, "result": result}
 
 
 def execute_tool(name: str, arguments: dict[str, Any]) -> Any:
