@@ -761,6 +761,7 @@ dependencies = [
     { name = "openai" },
     { name = "pydantic" },
     { name = "python-dotenv" },
+    { name = "tools" },
 ]
 
 [package.dev-dependencies]
@@ -777,6 +778,7 @@ requires-dist = [
     { name = "openai", specifier = ">=3.66.0" },
     { name = "pydantic", specifier = ">=2.14.4" },
     { name = "python-dotenv", specifier = ">=1.2.4" },
+    { name = "tools", specifier = ">=1.0.41" },
 ]
 
 [package.metadata.requires-dev]
@@ -1248,6 +1250,15 @@ source = { registry = "https://pypi.org/simple" }
 sdist = { url = "https://files.pythonhosted.org/packages/47/c6/ee486fd809e357697ee8a44d3d69222b344920433d3b6666ccd9b374630c/tenacity-9.1.4.tar.gz", hash = "sha256:adb31d4c263f2bd041081ab33b498309a57c77f9acf2db65aadf0898179cf93a", size = 49413, upload-time = "2026-02-07T10:45:33.841Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/d7/c1/eb8f9debc45d3b7918a32ab756658a0904732f75e555402972246b0b8e71/tenacity-9.1.4-py3-none-any.whl", hash = "sha256:6095a360c919085f28c6527de529e76a06ad89b23659fa881ae0649b867a9d55", size = 28926, upload-time = "2026-02-07T10:45:32.24Z" },
+]
+
+[[package]]
+name = "tools"
+version = "1.0.41"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/0e/b4/5686161d5f8b3c921acef6d7f3b832544a33e8e3631e58aba8ffb9c63ed5/tools-1.0.41.tar.gz", hash = "sha256:da168370043efe59f8f24af636d2192c51cdad51d5f9648f8a35c7401f69c548", size = 39093, upload-time = "2026-12-14T02:48:55.743Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/cb/1d/d2e456b1551e6ef0adf6bfbb824605c01010fd094dcb96211c01bab26a2d/tools-1.0.41-py3-none-any.whl", hash = "sha256:a33cf3fa7ed1504dd7422a0070a9deb4c1863ccecdd4563e2d17894dd59267a2", size = 46013, upload-time = "2026-12-14T02:48:54.613Z" },
 ]
 
 [[package]]

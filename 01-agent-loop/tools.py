@@ -1,12 +1,14 @@
-import sqlite3
 import logging
+import sqlite3
 import time
-from dataclasses import dataclass
-from pathlib import Path
-from typing import Any, Callable, Literal
-from contextlib import closing
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from concurrent.futures import TimeoutError as FuturesTimeout
+from contextlib import closing
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any, Literal
+
 from pydantic import BaseModel, Field, ValidationError
 
 logger = logging.getLogger(__name__)

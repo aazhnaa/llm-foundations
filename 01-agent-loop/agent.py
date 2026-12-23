@@ -3,7 +3,6 @@ import os
 from dotenv import load_dotenv
 from google import genai
 from google.genai import types
-
 from tools import gemini_schemas, run_tool_safely
 
 load_dotenv()
@@ -19,7 +18,14 @@ SYSTEM = (
 # Built once. Tool schemas come from tools.py.
 CONFIG = types.GenerateContentConfig(
     system_instruction=SYSTEM,
-    tools=[types.Tool(function_declarations=gemini_schemas())],
+    # tools=[types.Tool(function_declarations=gemini_schemas())],
+    tools=[
+        types.Tool(
+            function_declarations=[
+                types.FunctionDeclaration(**schema) for schema in gemini_schemas()
+            ]
+        )
+    ],
     # Turn off automatic tool running, so OUR loop does it.
     automatic_function_calling=types.AutomaticFunctionCallingConfig(disable=True),
 )
@@ -28,15 +34,14 @@ CONFIG = types.GenerateContentConfig(
 FINAL_CONFIG = types.GenerateContentConfig(system_instruction=SYSTEM)
 
 
-def run_agent(user_input: str) -> str:
+def run_agent(user_input: str, llm=None) -> str:
+    llm = llm or client
     contents: list[types.Content] = [
         types.Content(role="user", parts=[types.Part.from_text(text=user_input)])
     ]
 
     for step in range(MAX_STEPS):
-        res = client.models.generate_content(
-            model=MODEL, contents=contents, config=CONFIG
-        )
+        res = llm.models.generate_content(model=MODEL, contents=contents, config=CONFIG)
 
         if not res.function_calls:
             return res.text or ""
@@ -67,7 +72,7 @@ def run_agent(user_input: str) -> str:
             ],
         )
     )
-    final = client.models.generate_content(
+    final = llm.models.generate_content(
         model=MODEL, contents=contents, config=FINAL_CONFIG
     )
     return final.text or "Stopped: reached max steps."
